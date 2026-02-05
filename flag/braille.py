@@ -2,12 +2,16 @@
 """
 Pakistan Flag in Braille Art for Terminal Display
 
+Key insight for braille rendering:
+- Braille dots = foreground (raised dots) → used for GREEN areas
+- Empty braille = background (no dots) → used for WHITE areas
+- This means white stripe and crescent/star are EMPTY, green field is FILLED
+
 Features:
-- White vertical stripe (left 1/4)
+- White vertical stripe (left 1/4) — rendered as empty space
 - Dark green field with white crescent and five-pointed star
 - Crescent tilted so opening faces upper-right (matching real flag)
-- Star with top point tilted slightly, positioned in crescent opening
-- Colored mode uses background colors for solid green/white areas
+- Star with top point straight up, positioned in crescent opening
 """
 
 import math
@@ -79,22 +83,24 @@ def build_grid():
     green_h = pixel_h
 
     # --- Crescent geometry ---
-    cx = green_start + green_w * 0.44
+    # Smaller crescent, centered in green field
+    cx = green_start + green_w * 0.49
     cy = pixel_h / 2.0
     r_out = min(green_w, green_h) * 0.30
-    r_in = r_out * 0.85
+    r_in = r_out * 0.91
     c_off = r_out * 0.32
 
-    # Tilt: inner circle offset toward upper-right
+    # Tilt: inner circle offset toward upper-right → opening faces upper-right
     tilt_angle = math.radians(-45)
 
     # --- Star geometry ---
-    star_dist = r_out * 0.82
+    # Star in the crescent opening, top point straight up
+    star_dist = r_out * 0.75
     star_x = cx + star_dist * math.cos(tilt_angle)
     star_y = cy + star_dist * math.sin(tilt_angle)
-    star_outer = r_out * 0.32
-    star_inner = star_outer * 0.45
-    star_rot = -math.pi / 2 - math.radians(25)
+    star_outer = r_out * 0.30
+    star_inner = star_outer * 0.38
+    star_rot = -math.pi / 2 - math.radians(25)  # tilted -25° counter-clockwise
     star_verts = make_star_polygon(star_x, star_y, star_outer, star_inner, star_rot)
 
     # Bounding box for star
@@ -147,9 +153,6 @@ def grid_to_braille(grid, colored=False):
     Convert pixel grid to braille characters.
     GREEN pixels → set braille dot (foreground)
     WHITE pixels → leave dot empty (background)
-
-    Colored mode: uses background colors for solid white/green fill.
-    Monochrome: green areas use computed braille, white areas use ⠿ pattern.
     """
     pixel_w = WIDTH * 2
     pixel_h = HEIGHT * 4
@@ -166,10 +169,8 @@ def grid_to_braille(grid, colored=False):
         (0x80, 1, 3),
     ]
 
-    GREEN_FG = "\033[32m"
-    GREEN_BG = "\033[42m"
+    GREEN = "\033[32m"
     WHITE_FG = "\033[97m"
-    WHITE_BG = "\033[107m"
     BOLD = "\033[1m"
     RESET = "\033[0m"
 
@@ -190,6 +191,7 @@ def grid_to_braille(grid, colored=False):
                 py = py0 + dy
                 if px < pixel_w and py < pixel_h:
                     if grid[py][px] == "G":
+                        # Green pixel → SET the braille dot
                         code |= mask
                         has_green_dot = True
                     else:
@@ -199,21 +201,20 @@ def grid_to_braille(grid, colored=False):
 
             if colored:
                 if is_white_stripe:
-                    line += f"{WHITE_BG}{WHITE_FG}⣿{RESET}"
-                elif not has_green_dot:
-                    # Fully white cell (crescent/star interior)
-                    line += f"{WHITE_BG}{WHITE_FG}⣿{RESET}"
-                elif not has_white_dot:
-                    # Fully green cell
-                    line += f"{GREEN_BG}{GREEN_FG}{BOLD}⣿{RESET}"
+                    # White stripe: fill all dots as white
+                    line += f"{WHITE_FG}⣿{RESET}"
+                elif has_green_dot:
+                    # Green area (possibly with some white holes)
+                    line += f"{GREEN}{BOLD}{ch}{RESET}"
                 else:
-                    # Mixed edge: white bg + green fg braille dots
-                    line += f"{WHITE_BG}{GREEN_FG}{BOLD}{ch}{RESET}"
+                    # Fully white cell (inside crescent/star)
+                    line += f"{WHITE_FG}⠀{RESET}"
             else:
                 if is_white_stripe:
                     line += "⠿"
                 elif not has_green_dot:
-                    line += "⠿"
+                    # Fully white cell (inside crescent/star): blank
+                    line += "⠀"
                 else:
                     line += ch
 
